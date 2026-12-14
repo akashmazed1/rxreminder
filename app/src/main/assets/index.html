@@ -1,0 +1,686 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<link rel="manifest" href="manifest.json" />
+<title>mrdigital Rx Reminder — প্রেসক্রিপশন রিমাইন্ডার</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://unpkg.com/lucide@latest"></script>
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+<style>
+  body{font-family:'Hind Siliguri','Inter',sans-serif;background:#0b1220;color:#e2e8f0}
+  .glass{background:rgba(15,23,42,.85);border:1px solid #1e293b;border-radius:1rem}
+  .btn-primary{background:linear-gradient(90deg,#059669,#0d9488);color:#fff;font-weight:600;border-radius:.8rem;padding:.8rem 1rem;width:100%}
+  .btn-primary:active{transform:scale(.99)}
+  .inp{width:100%;background:#020617;border:1px solid #334155;border-radius:.6rem;padding:.55rem .7rem;font-size:.9rem;color:#f1f5f9}
+  .chip{border:1px solid #334155;border-radius:9999px;padding:.3rem .7rem;font-size:.8rem;cursor:pointer;user-select:none}
+  .chip.on{background:#059669;border-color:#059669;color:#fff}
+  .cand{border:1px solid #1e293b;border-radius:.7rem;padding:.55rem .7rem;cursor:pointer;background:#0f172a}
+  .cand:hover{border-color:#059669}
+  .cand.sel{border-color:#10b981;background:#064e3b33}
+  select.inp{appearance:none}
+  .tabbtn{flex:1;padding:.65rem .25rem;font-size:.85rem;font-weight:600;border-radius:.7rem;color:#94a3b8}
+  .tabbtn.on{background:#059669;color:#fff}
+</style>
+</head>
+<body class="min-h-screen">
+<div class="max-w-3xl mx-auto px-3 py-4 flex flex-col gap-3">
+
+  <!-- Header -->
+  <header class="glass p-4 flex items-center gap-3">
+    <div class="w-11 h-11 rounded-xl bg-emerald-600 flex items-center justify-center shrink-0">
+      <i data-lucide="alarm-clock" class="w-6 h-6 text-white"></i>
+    </div>
+    <div class="flex-1">
+      <h1 class="font-bold text-lg leading-tight">প্রেসক্রিপশন রিমাইন্ডার</h1>
+      <p class="text-xs text-slate-400">mrdigital Rx Reminder • বাংলাদেশের হাতের লেখা প্রেসক্রিপশনের জন্য</p>
+    </div>
+    <span id="db-badge" class="text-[10px] font-semibold px-2 py-1 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">MedEx DB…</span>
+  </header>
+
+  <div class="glass p-3 text-xs text-amber-200/90 border-amber-500/30">
+    <strong>সতর্কতা:</strong> AI হাতের লেখা পড়তে ভুল করতে পারে। ওষুধের নাম ও ডোজ অবশ্যই প্রেসক্রিপশনের সাথে মিলিয়ে নিন। সন্দেহ হলে ডাক্তার/ফার্মাসিস্টকে জিজ্ঞেস করুন।
+  </div>
+
+  <!-- Tabs -->
+  <nav class="glass p-1.5 flex gap-1.5">
+    <button class="tabbtn on" data-tab="scan">📷 স্ক্যান</button>
+    <button class="tabbtn" data-tab="meds">💊 ওষুধ</button>
+    <button class="tabbtn" data-tab="schedule">🕐 সময়সূচি</button>
+  </nav>
+
+  <!-- TAB: SCAN -->
+  <section id="tab-scan" class="flex flex-col gap-3">
+    <div class="glass p-4 flex flex-col gap-3">
+      <h2 class="font-semibold">১) প্রেসক্রিপশনের ছবি তুলুন</h2>
+      <div class="relative rounded-xl overflow-hidden bg-slate-950 border border-slate-800 min-h-[220px] flex items-center justify-center">
+        <video id="cam" class="hidden w-full" autoplay playsinline></video>
+        <canvas id="rx-canvas" class="hidden w-full"></canvas>
+        <div id="empty-box" class="text-center p-8 text-slate-400">
+          <i data-lucide="file-image" class="w-12 h-12 mx-auto mb-2 text-slate-600"></i>
+          <p class="text-sm">ক্যামেরায় ছবি তুলুন অথবা গ্যালারি থেকে আপলোড করুন</p>
+          <p class="text-xs mt-1">ভালো আলোতে, সোজা করে, পুরো পেজটা ফ্রেমে রাখুন</p>
+        </div>
+      </div>
+      <div class="grid grid-cols-3 gap-2">
+        <button id="btn-cam" class="py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-sm font-semibold flex items-center justify-center gap-1.5"><i data-lucide="camera" class="w-4 h-4"></i> ক্যামেরা</button>
+        <button id="btn-snap" class="hidden py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-sm font-semibold">📸 ছবি তুলুন</button>
+        <label class="py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-sm font-semibold flex items-center justify-center gap-1.5 cursor-pointer">
+          <i data-lucide="upload" class="w-4 h-4"></i> আপলোড
+          <input id="file-input" type="file" accept="image/*" class="hidden" />
+        </label>
+        <button id="btn-demo" class="py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-sm font-semibold">Demo Rx</button>
+      </div>
+    </div>
+
+    <div class="glass p-4 flex flex-col gap-3">
+      <h2 class="font-semibold">২) হাতের লেখা পড়ুন</h2>
+      <select id="engine" class="inp">
+        <option value="gemini" selected>🤖 Gemini AI (হাতের লেখায় সবচেয়ে ভালো — ফ্রি API Key)</option>
+        <option value="handwriting">✍️ Handwriting AI (TrOCR — অফলাইন, Key লাগবে না)</option>
+        <option value="tesseract">🖨️ Tesseract (ছাপা লেখার জন্য)</option>
+      </select>
+      <div id="gemini-box" class="flex flex-col gap-1.5 bg-slate-900/90 border border-emerald-500/30 rounded-xl p-3">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-semibold text-emerald-300">Google AI Studio ফ্রি Key</span>
+          <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener" class="text-xs text-cyan-400 hover:underline">ফ্রি Key নিন →</a>
+        </div>
+        <input id="gemini-key" type="password" placeholder="AIza... Key পেস্ট করুন" class="inp" />
+        <p class="text-[11px] text-slate-400">Key শুধু আপনার ফোনেই থাকে। বাংলাদেশি ডাক্তারের হাতের লেখা পড়তে Gemini সবচেয়ে নির্ভুল।</p>
+      </div>
+      <button id="btn-scan" class="btn-primary flex items-center justify-center gap-2"><i data-lucide="scan-line" class="w-5 h-5"></i> প্রেসক্রিপশন পড়ুন</button>
+      <div id="progress-wrap" class="hidden flex-col gap-1">
+        <div class="flex justify-between text-xs text-cyan-300"><span id="progress-text">শুরু হচ্ছে…</span><span id="progress-pct">0%</span></div>
+        <div class="w-full h-2 bg-slate-800 rounded-full overflow-hidden"><div id="progress-bar" class="h-full bg-emerald-500 transition-all" style="width:0%"></div></div>
+      </div>
+      <div>
+        <label class="text-xs text-slate-400">পড়া টেক্সট (ভুল থাকলে ঠিক করে আবার মেলান)</label>
+        <textarea id="raw-text" rows="5" class="inp mt-1" placeholder="স্ক্যানের পর এখানে লেখা আসবে…"></textarea>
+        <button id="btn-reparse" class="mt-2 w-full py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-sm font-semibold">টেক্সট থেকে ওষুধ মেলান</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB: MEDS -->
+  <section id="tab-meds" class="hidden flex-col gap-3">
+    <div class="glass p-4 flex flex-col gap-3">
+      <h2 class="font-semibold">৩) ওষুধ মিলিয়ে নিন (MedEx ডাটাবেস)</h2>
+      <p class="text-xs text-slate-400">প্রতিটি ওষুধের সঠিক ব্র্যান্ড নাম বেছে নিন, ডোজ ও খাবারের সময় ঠিক করুন।</p>
+      <div id="med-list" class="flex flex-col gap-3"></div>
+      <div class="border-t border-slate-800 pt-3 flex flex-col gap-2">
+        <label class="text-sm font-semibold">নিজে ওষুধ যোগ করুন</label>
+        <div class="relative">
+          <input id="manual-search" class="inp" placeholder="ওষুধের নাম লিখুন… যেমন Napa, Seclo, Ecosprin" autocomplete="off" />
+          <div id="manual-results" class="hidden absolute z-20 left-0 right-0 top-full mt-1 flex-col gap-1 max-h-72 overflow-auto"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB: SCHEDULE -->
+  <section id="tab-schedule" class="hidden flex-col gap-3">
+    <div class="glass p-4 flex flex-col gap-3">
+      <h2 class="font-semibold">৪) খাবারের সময় ও অ্যালার্ম</h2>
+      <div class="grid grid-cols-3 gap-2 text-center">
+        <label class="flex flex-col gap-1 text-xs text-slate-400">🌅 সকালের খাবার<input id="meal-morning" type="time" value="08:00" class="inp text-center" /></label>
+        <label class="flex flex-col gap-1 text-xs text-slate-400">☀️ দুপুরের খাবার<input id="meal-noon" type="time" value="14:00" class="inp text-center" /></label>
+        <label class="flex flex-col gap-1 text-xs text-slate-400">🌙 রাতের খাবার<input id="meal-night" type="time" value="21:00" class="inp text-center" /></label>
+      </div>
+      <p class="text-[11px] text-slate-400">খাবার <b>আগে</b> খাওয়ার ওষুধে অ্যালার্ম বাজবে ৩০ মিনিট আগে, খাবার <b>পরে</b> হলে খাবারের সময়েই।</p>
+      <button id="btn-alarms" class="btn-primary flex items-center justify-center gap-2"><i data-lucide="bell-ring" class="w-5 h-5"></i> অ্যালার্ম সেট করুন</button>
+      <button id="btn-alarms-off" class="w-full py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-sm font-semibold">সব অ্যালার্ম বন্ধ করুন</button>
+      <p id="alarm-status" class="text-xs text-slate-400"></p>
+    </div>
+    <div class="glass p-4 flex flex-col gap-2">
+      <h2 class="font-semibold">আজকের সময়সূচি</h2>
+      <div id="today-list" class="flex flex-col gap-2 text-sm"></div>
+    </div>
+  </section>
+
+  <footer class="text-center text-[11px] text-slate-500 pb-4">mrdigital Rx Reminder • ওষুধের ডাটা: MedEx (medex.com.bd)</footer>
+</div>
+
+<div id="toast" class="hidden fixed bottom-5 left-1/2 -translate-x-1/2 z-50 bg-slate-900 border border-emerald-500/40 text-sm px-4 py-2.5 rounded-xl shadow-xl max-w-[92vw] text-center"></div>
+
+<script src="meds.js"></script>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const canvas = $("rx-canvas"), ctx = canvas.getContext("2d");
+const state = {
+  hasImage: false, stream: null,
+  geminiKey: localStorage.getItem("rxr_gemini_key") || "",
+  meds: JSON.parse(localStorage.getItem("rxr_meds") || "[]"),
+  taken: JSON.parse(localStorage.getItem("rxr_taken") || "{}"),
+  mealTimes: JSON.parse(localStorage.getItem("rxr_meals") || '{"morning":"08:00","noon":"14:00","night":"21:00"}')
+};
+function toast(msg){ const t=$("toast"); t.textContent=msg; t.classList.remove("hidden"); clearTimeout(t._t); t._t=setTimeout(()=>t.classList.add("hidden"),3600); }
+function save(){ localStorage.setItem("rxr_meds",JSON.stringify(state.meds)); localStorage.setItem("rxr_taken",JSON.stringify(state.taken)); localStorage.setItem("rxr_meals",JSON.stringify(state.mealTimes)); }
+const BN_DIGITS={"0":"০","1":"১","2":"২","3":"৩","4":"৪","5":"৫","6":"৬","7":"৭","8":"৮","9":"৯"};
+const bn = s => String(s).replace(/[0-9]/g, d=>BN_DIGITS[d]);
+
+// ---------- MedEx database + fuzzy matching ----------
+const MEDS = window.MEDS || [];
+$("db-badge").textContent = "MedEx DB: " + bn(MEDS.length.toLocaleString("en-IN")) + " ব্র্যান্ড";
+const norm = s => (s||"").toLowerCase().replace(/[^a-z0-9]/g,"");
+const medIndex = MEDS.map((m,i)=>({i, key:norm(m[0]), name:m[0]}));
+function levenshtein(a,b){
+  if(Math.abs(a.length-b.length)>4) return 99;
+  const dp=Array.from({length:b.length+1},(_,j)=>j);
+  for(let i=1;i<=a.length;i++){ let prev=dp[0]; dp[0]=i;
+    for(let j=1;j<=b.length;j++){ const t=dp[j];
+      dp[j]=Math.min(dp[j]+1, dp[j-1]+1, prev+(a[i-1]===b[j-1]?0:1)); prev=t; } }
+  return dp[b.length];
+}
+function searchMeds(query, limit=6){
+  const q = norm(query);
+  if(q.length<2) return [];
+  const scored=[];
+  for(const e of medIndex){
+    let score=-1;
+    if(e.key===q) score=100;
+    else if(e.key.startsWith(q)) score=90-(e.key.length-q.length);
+    else if(e.key.includes(q)) score=70-(e.key.length-q.length);
+    else if(q.length>=4 && e.key[0]===q[0]){
+      const d=levenshtein(q,e.key);
+      const maxD = q.length<=5?1:q.length<=8?2:3;
+      if(d<=maxD) score=60-d*12;
+    }
+    if(score>0) scored.push({i:e.i,score});
+  }
+  scored.sort((a,b)=>b.score-a.score);
+  const seen=new Set(), out=[];
+  for(const s of scored){
+    const m=MEDS[s.i], k=norm(m[0])+"|"+m[1];
+    if(seen.has(k)) continue; seen.add(k);
+    out.push({idx:s.i, score:s.score, name:m[0], strength:m[1], generic:m[2], company:m[3], form:m[4]});
+    if(out.length>=limit) break;
+  }
+  return out;
+}
+// ---------- Dose parsing ----------
+function parseDose(text){
+  const t=(text||"").toLowerCase();
+  const m=t.match(/([0-9½¼¾.]+)\s*\+\s*([0-9½¼¾.]+)\s*\+\s*([0-9½¼¾.]+)/);
+  const num=s=> s==="½"||s===".5"?0.5 : s==="¼"?0.25 : parseFloat(s)||0;
+  if(m) return {morning:num(m[1]), noon:num(m[2]), night:num(m[3])};
+  if(/\b(qid|q\.i\.d|4\s*times|চারবার)\b/.test(t)) return {morning:1,noon:1,night:1,extra:1};
+  if(/\b(tds|t\.d\.s|tid|3\s*times|তিনবার)\b/.test(t)) return {morning:1,noon:1,night:1};
+  if(/\b(bd|b\.d|bid|2\s*times|দুইবার|দুবার)\b/.test(t)) return {morning:1,noon:0,night:1};
+  if(/\b(od|o\.d|daily|once|একবার|hs|রাতে)\b/.test(t)) return {morning:0,noon:0,night:1};
+  if(/সকালে|morning/.test(t)) return {morning:1,noon:0,night:0};
+  return {morning:1,noon:0,night:1};
+}
+function parseMeal(text){
+  const t=(text||"").toLowerCase();
+  if(/before|আগে|খালি পেট|empty/.test(t)) return "before";
+  return "after";
+}
+function parseDuration(text){
+  const t=(text||"").toLowerCase();
+  let m=t.match(/(\d+)\s*(day|days|দিন|d\b)/); if(m) return parseInt(m[1]);
+  m=t.match(/(\d+)\s*(week|সপ্তাহ)/); if(m) return parseInt(m[1])*7;
+  m=t.match(/(\d+)\s*(month|মাস)/); if(m) return parseInt(m[1])*30;
+  return 7;
+}
+function doseLabel(d){
+  const f=v=> v===0.5?"½":v===0.25?"¼":String(v);
+  return f(d.morning)+"+"+f(d.noon)+"+"+f(d.night);
+}
+
+// ---------- Prescription text -> medicines ----------
+const FORM_WORDS=/\b(tab|tablet|cap|capsule|syp|syrup|inj|injection|oint|cream|drop|drops|susp|suspension|powder|inhaler|supp|suppository)\b\.?/i;
+function parsePrescriptionText(text){
+  const lines=text.split(/\n+/).map(l=>l.trim()).filter(l=>l.length>2);
+  const found=[];
+  for(const line of lines){
+    const doseMatch=line.match(/[0-9½¼¾.]+\s*\+\s*[0-9½¼¾.]+\s*\+\s*[0-9½¼¾.]+|\b(bd|tds|od|qid|bid|tid|hs)\b/i);
+    const formMatch=line.match(FORM_WORDS);
+    // candidate name: words before dose/form/strength
+    let head=line.replace(/^[-•*\d.)\s]+/,"");
+    const cutAt=[doseMatch?line.indexOf(doseMatch[0]):-1, head.search(/\d+\s*(mg|mcg|ml|iu|gm|g)\b/i)].filter(x=>x>0);
+    if(cutAt.length) head=head.slice(0,Math.min(...cutAt));
+    head=head.replace(FORM_WORDS,"").replace(/[^a-zA-Z0-9\- ]/g," ").trim();
+    const words=head.split(/\s+/).filter(Boolean);
+    if(!words.length) continue;
+    // try longest name first (3 words -> 1 word)
+    let cands=[];
+    for(let n=Math.min(3,words.length);n>=1;n--){
+      cands=searchMeds(words.slice(0,n).join(" "),5);
+      if(cands.length && cands[0].score>=55) break;
+    }
+    if(!cands.length || cands[0].score<45) continue;
+    const dose=parseDose(line);
+    found.push({
+      rawName:words.slice(0,3).join(" "),
+      candidates:cands,
+      chosen:0,
+      dose, meal:parseMeal(line), days:parseDuration(line),
+      startDate:new Date().toISOString().slice(0,10)
+    });
+  }
+  if(found.length){
+    state.meds=found; save(); renderMeds(); renderToday();
+    toast(bn(found.length)+"টি ওষুধ পাওয়া গেছে — 'ওষুধ' ট্যাবে মিলিয়ে নিন");
+    switchTab("meds");
+  } else {
+    toast("ওষুধের নাম মেলানো যায়নি — টেক্সট ঠিক করুন বা নিজে যোগ করুন");
+  }
+  return found;
+}
+
+// ---------- Medicine list UI ----------
+function medTitle(m){
+  const c=m.candidates[m.chosen];
+  return c ? `${c.form?c.form+". ":""}${c.name} ${c.strength}` : m.rawName;
+}
+function renderMeds(){
+  const box=$("med-list"); box.innerHTML="";
+  if(!state.meds.length){
+    box.innerHTML='<p class="text-sm text-slate-400">এখনো কোনো ওষুধ নেই। স্ক্যান করুন অথবা নিচে নাম লিখে যোগ করুন।</p>';
+    return;
+  }
+  state.meds.forEach((m,mi)=>{
+    const card=document.createElement("div");
+    card.className="border border-slate-800 rounded-xl p-3 flex flex-col gap-2 bg-slate-950/60";
+    const cands=m.candidates.map((c,ci)=>`
+      <div class="cand ${ci===m.chosen?"sel":""}" data-med="${mi}" data-cand="${ci}">
+        <div class="flex justify-between gap-2">
+          <span class="font-semibold text-sm">${c.form?c.form+". ":""}${c.name} <span class="text-emerald-300">${c.strength}</span></span>
+          <span class="text-[10px] text-slate-400">${bn(c.score)}% মিল</span>
+        </div>
+        <div class="text-[11px] text-slate-400">${c.generic} • ${c.company}</div>
+      </div>`).join("");
+    card.innerHTML=`
+      <div class="flex items-center justify-between">
+        <span class="text-xs text-slate-400">স্ক্যানে পড়া: <b class="text-slate-200">${m.rawName||"—"}</b></span>
+        <button class="text-rose-400 text-xs font-semibold" data-del="${mi}">✕ বাদ দিন</button>
+      </div>
+      <div class="flex flex-col gap-1.5">${cands}</div>
+      <div class="flex flex-wrap items-center gap-1.5 mt-1">
+        <span class="text-xs text-slate-400 mr-1">ডোজ ${bn(doseLabel(m.dose))}:</span>
+        ${["morning","noon","night"].map(k=>`<span class="chip ${m.dose[k]>0?"on":""}" data-dose="${mi}:${k}">${{morning:"🌅 সকাল",noon:"☀️ দুপুর",night:"🌙 রাত"}[k]}</span>`).join("")}
+      </div>
+      <div class="flex flex-wrap items-center gap-1.5">
+        <span class="text-xs text-slate-400 mr-1">খাবার:</span>
+        <span class="chip ${m.meal==="before"?"on":""}" data-meal="${mi}:before">আগে</span>
+        <span class="chip ${m.meal==="after"?"on":""}" data-meal="${mi}:after">পরে</span>
+        <span class="text-xs text-slate-400 ml-2">কতদিন:</span>
+        <input type="number" min="1" max="365" value="${m.days}" data-days="${mi}" class="inp" style="width:70px;padding:.3rem .5rem" />
+        <span class="text-xs text-slate-400">দিন</span>
+      </div>`;
+    box.appendChild(card);
+  });
+  box.querySelectorAll("[data-cand]").forEach(el=>el.onclick=()=>{
+    state.meds[+el.dataset.med].chosen=+el.dataset.cand; save(); renderMeds(); renderToday();
+  });
+  box.querySelectorAll("[data-del]").forEach(el=>el.onclick=()=>{
+    state.meds.splice(+el.dataset.del,1); save(); renderMeds(); renderToday();
+  });
+  box.querySelectorAll("[data-dose]").forEach(el=>el.onclick=()=>{
+    const [mi,k]=el.dataset.dose.split(":"); const m=state.meds[+mi];
+    m.dose[k]=m.dose[k]>0?0:1; save(); renderMeds(); renderToday();
+  });
+  box.querySelectorAll("[data-meal]").forEach(el=>el.onclick=()=>{
+    const [mi,v]=el.dataset.meal.split(":"); state.meds[+mi].meal=v; save(); renderMeds(); renderToday();
+  });
+  box.querySelectorAll("[data-days]").forEach(el=>el.onchange=()=>{
+    state.meds[+el.dataset.days].days=Math.max(1,parseInt(el.value)||7); save(); renderToday();
+  });
+}
+
+// Manual add with MedEx autocomplete
+$("manual-search").addEventListener("input",e=>{
+  const q=e.target.value.trim(), box=$("manual-results");
+  const res=searchMeds(q,8);
+  if(!res.length){ box.classList.add("hidden"); box.classList.remove("flex"); return; }
+  box.innerHTML=res.map((c,i)=>`
+    <div class="cand" data-manual="${i}">
+      <span class="font-semibold text-sm">${c.form?c.form+". ":""}${c.name} <span class="text-emerald-300">${c.strength}</span></span>
+      <div class="text-[11px] text-slate-400">${c.generic} • ${c.company}</div>
+    </div>`).join("");
+  box.classList.remove("hidden"); box.classList.add("flex");
+  box.querySelectorAll("[data-manual]").forEach(el=>el.onclick=()=>{
+    const c=res[+el.dataset.manual];
+    state.meds.push({rawName:c.name,candidates:[c],chosen:0,dose:{morning:1,noon:0,night:1},meal:"after",days:7,startDate:new Date().toISOString().slice(0,10)});
+    save(); renderMeds(); renderToday();
+    e.target.value=""; box.classList.add("hidden"); box.classList.remove("flex");
+    toast(c.name+" যোগ হয়েছে");
+  });
+});
+
+// ---------- Tabs ----------
+function switchTab(name){
+  document.querySelectorAll(".tabbtn").forEach(b=>b.classList.toggle("on",b.dataset.tab===name));
+  ["scan","meds","schedule"].forEach(t=>{
+    const el=$("tab-"+t);
+    el.classList.toggle("hidden",t!==name);
+    el.classList.toggle("flex",t===name);
+  });
+  if(name==="schedule") renderToday();
+}
+document.querySelectorAll(".tabbtn").forEach(b=>b.onclick=()=>switchTab(b.dataset.tab));
+
+// ---------- Camera / image ----------
+function drawToCanvas(src){
+  const maxW=1600, w=src.videoWidth||src.width, h=src.videoHeight||src.height;
+  const scale=Math.min(1,maxW/w);
+  canvas.width=Math.round(w*scale); canvas.height=Math.round(h*scale);
+  ctx.drawImage(src,0,0,canvas.width,canvas.height);
+  state.hasImage=true;
+  $("empty-box").classList.add("hidden");
+  canvas.classList.remove("hidden");
+  $("cam").classList.add("hidden");
+}
+$("btn-cam").onclick=async()=>{
+  try{
+    state.stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:"environment",width:{ideal:1920},height:{ideal:1080}},audio:false});
+    const v=$("cam"); v.srcObject=state.stream; await v.play();
+    v.classList.remove("hidden"); canvas.classList.add("hidden"); $("empty-box").classList.add("hidden");
+    $("btn-snap").classList.remove("hidden");
+  }catch(err){ toast("ক্যামেরা চালু করা যায়নি: "+err.name); }
+};
+$("btn-snap").onclick=()=>{
+  drawToCanvas($("cam"));
+  state.stream?.getTracks().forEach(t=>t.stop()); state.stream=null;
+  $("btn-snap").classList.add("hidden");
+  toast("ছবি তোলা হয়েছে — এবার 'প্রেসক্রিপশন পড়ুন' চাপুন");
+};
+$("file-input").onchange=e=>{
+  const f=e.target.files[0]; if(!f) return;
+  const img=new Image();
+  img.onload=()=>{ drawToCanvas(img); URL.revokeObjectURL(img.src); toast("ছবি লোড হয়েছে — 'প্রেসক্রিপশন পড়ুন' চাপুন"); };
+  img.src=URL.createObjectURL(f);
+};
+$("btn-demo").onclick=()=>{
+  canvas.width=900; canvas.height=640;
+  ctx.fillStyle="#fff"; ctx.fillRect(0,0,900,640);
+  ctx.fillStyle="#1e3a8a"; ctx.font="bold 30px sans-serif";
+  ctx.fillText("Dr. Rahman, MBBS",40,60);
+  ctx.fillStyle="#111"; ctx.font="italic 34px 'Comic Sans MS',cursive";
+  ctx.fillText("Rx",40,130);
+  ctx.font="italic 32px 'Comic Sans MS',cursive";
+  ctx.fillText("Tab. Napa 500mg  1+1+1  after meal  5 days",80,200);
+  ctx.fillText("Cap. Seclo 20mg  1+0+1  before meal  14 days",80,270);
+  ctx.fillText("Tab. Ecosprin 75mg  0+0+1  after meal  30 days",80,340);
+  ctx.fillText("Tab. Fexo 120mg  0+0+1  after meal  7 days",80,410);
+  state.hasImage=true;
+  $("empty-box").classList.add("hidden"); canvas.classList.remove("hidden"); $("cam").classList.add("hidden");
+  toast("Demo প্রেসক্রিপশন তৈরি — 'প্রেসক্রিপশন পড়ুন' চাপুন");
+};
+
+
+// ---------- Engines ----------
+function setProgress(pct,text){
+  $("progress-wrap").classList.remove("hidden"); $("progress-wrap").classList.add("flex");
+  $("progress-bar").style.width=pct+"%"; $("progress-pct").textContent=bn(pct)+"%";
+  if(text) $("progress-text").textContent=text;
+}
+$("engine").onchange=e=>$("gemini-box").classList.toggle("hidden",e.target.value!=="gemini");
+if(state.geminiKey) $("gemini-key").value=state.geminiKey;
+$("gemini-key").addEventListener("input",e=>{
+  state.geminiKey=e.target.value.trim();
+  localStorage.setItem("rxr_gemini_key",state.geminiKey);
+});
+
+async function runGemini(){
+  const key=($("gemini-key").value||state.geminiKey||"").trim();
+  if(!key) throw new Error("আগে ফ্রি Gemini API Key দিন (উপরে 'ফ্রি Key নিন' লিংক)");
+  setProgress(30,"Gemini AI হাতের লেখা পড়ছে…");
+  const b64=canvas.toDataURL("image/jpeg",0.92).split(",")[1];
+  const prompt=`You are an expert pharmacist in Bangladesh reading a doctor's handwritten prescription. Doctors write brand names (Napa, Seclo, Ecosprin, Fexo, Sergel, Monas, etc.), strengths (500mg, 20mg), dose patterns (1+0+1, 1+1+1, ½+0+½, BD, TDS, OD, HS), meal timing (before/after meal, খাবার আগে/পরে) and duration (5 days, ১৪ দিন, 1 month). Read EVERY medicine line carefully. Return ONLY valid JSON:
+{"doctor":"","patient":"","date":"","rawText":"line by line transcription","medicines":[{"name":"brand name only","strength":"500mg","form":"Tab/Cap/Syp","dose":"1+0+1","meal":"before or after","days":7}]}
+If a name is unclear, give the most likely Bangladeshi brand name.`;
+  const res=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(key)}`,{
+    method:"POST",headers:{"Content-Type":"application/json"},
+    body:JSON.stringify({contents:[{parts:[{text:prompt},{inlineData:{mimeType:"image/jpeg",data:b64}}]}],
+      generationConfig:{temperature:0.1}})
+  });
+  const data=await res.json();
+  if(data.error) throw new Error(data.error.message||"Gemini API error");
+  const txt=data?.candidates?.[0]?.content?.parts?.[0]?.text||"";
+  const m=txt.match(/\{[\s\S]*\}/);
+  if(!m) throw new Error("AI উত্তর বোঝা যায়নি, আবার চেষ্টা করুন");
+  const parsed=JSON.parse(m[0]);
+  $("raw-text").value=parsed.rawText||txt;
+  const meds=(parsed.medicines||[]).map(med=>{
+    const cands=searchMeds(med.name||"",5);
+    return {
+      rawName:(med.name||"")+" "+(med.strength||""),
+      candidates:cands.length?cands:[{name:med.name||"?",strength:med.strength||"",generic:"",company:"",form:med.form||"",score:0}],
+      chosen:0,
+      dose:parseDose(med.dose||"1+0+1"),
+      meal:parseMeal(med.meal||"after"),
+      days:parseInt(med.days)||7,
+      startDate:new Date().toISOString().slice(0,10)
+    };
+  });
+  if(!meds.length) throw new Error("কোনো ওষুধ পাওয়া যায়নি — পরিষ্কার ছবি দিন");
+  state.meds=meds; save(); renderMeds(); renderToday();
+  setProgress(100,"সম্পন্ন!");
+  toast(bn(meds.length)+"টি ওষুধ পাওয়া গেছে — মিলিয়ে নিন");
+  switchTab("meds");
+}
+
+// TrOCR offline handwriting engine (preprocess + line segmentation)
+let _trocr=null;
+async function loadTrOCR(){
+  if(_trocr) return _trocr;
+  const {pipeline,env}=await import("https://cdn.jsdelivr.net/npm/@xenova/transformers@2.17.2");
+  env.allowLocalModels=false;
+  _trocr=await pipeline("image-to-text","Xenova/trocr-small-handwritten",{
+    quantized:true,
+    progress_callback:p=>{ if(p.status==="progress") setProgress(5+Math.round((p.progress||0)*0.35),"হাতের লেখার মডেল ডাউনলোড হচ্ছে… "+bn(Math.round(p.progress||0))+"%"); }
+  });
+  return _trocr;
+}
+function preprocess(src){
+  const scale=Math.min(2.2,Math.max(1,1600/src.width));
+  const w=Math.round(src.width*scale), h=Math.round(src.height*scale);
+  const c=document.createElement("canvas"); c.width=w; c.height=h;
+  const cx=c.getContext("2d",{willReadFrequently:true});
+  cx.fillStyle="#fff"; cx.fillRect(0,0,w,h);
+  cx.imageSmoothingEnabled=true; cx.imageSmoothingQuality="high";
+  cx.drawImage(src,0,0,w,h);
+  const img=cx.getImageData(0,0,w,h), d=img.data;
+  const gray=new Uint8ClampedArray(w*h), hist=new Array(256).fill(0);
+  for(let i=0,j=0;i<d.length;i+=4,j++){ const g=(0.299*d[i]+0.587*d[i+1]+0.114*d[i+2])|0; gray[j]=g; hist[g]++; }
+  const total=w*h; let lo=0,hi=255,acc=0;
+  for(let v=0;v<256;v++){acc+=hist[v]; if(acc>=total*0.02){lo=v;break;}}
+  acc=0; for(let v=255;v>=0;v--){acc+=hist[v]; if(acc>=total*0.02){hi=v;break;}}
+  const range=Math.max(1,hi-lo);
+  for(let j=0;j<gray.length;j++) gray[j]=Math.max(0,Math.min(255,((gray[j]-lo)*255/range)|0));
+  const integral=new Float64Array((w+1)*(h+1));
+  for(let y=0;y<h;y++){ let rs=0; for(let x=0;x<w;x++){ rs+=gray[y*w+x]; integral[(y+1)*(w+1)+x+1]=integral[y*(w+1)+x+1]+rs; } }
+  const ink=new Uint8Array(w*h), win=Math.max(15,Math.round(w/40)|1), half=win>>1;
+  for(let y=0;y<h;y++){ const y0=Math.max(0,y-half),y1=Math.min(h,y+half+1);
+    for(let x=0;x<w;x++){ const x0=Math.max(0,x-half),x1=Math.min(w,x+half+1);
+      const sum=integral[y1*(w+1)+x1]-integral[y0*(w+1)+x1]-integral[y1*(w+1)+x0]+integral[y0*(w+1)+x0];
+      ink[y*w+x]=gray[y*w+x]<sum/((x1-x0)*(y1-y0))-14?1:0; } }
+  for(let i=0,j=0;i<d.length;i+=4,j++){ d[i]=d[i+1]=d[i+2]=gray[j]; d[i+3]=255; }
+  cx.putImageData(img,0,0);
+  return {canvas:c,ink,w,h};
+}
+function segmentLines(pre){
+  const {ink,w,h}=pre, rowInk=new Int32Array(h);
+  for(let y=0;y<h;y++){ let n=0; const off=y*w; for(let x=0;x<w;x++) n+=ink[off+x]; rowInk[y]=n; }
+  const minInk=Math.max(2,Math.round(w*0.0015)), bands=[];
+  let start=-1,gap=0;
+  for(let y=0;y<h;y++){
+    if(rowInk[y]>=minInk){ if(start<0)start=y; gap=0; }
+    else if(start>=0){ gap++; if(gap>8){bands.push([start,y-gap]);start=-1;gap=0;} }
+  }
+  if(start>=0) bands.push([start,h-1]);
+  const lines=[];
+  for(const [y0,y1] of bands){
+    const height=y1-y0+1;
+    if(height<12||height>h*0.22) continue;
+    let x0=w,x1=0,count=0;
+    for(let y=y0;y<=y1;y++){ const off=y*w;
+      for(let x=0;x<w;x++) if(ink[off+x]){ if(x<x0)x0=x; if(x>x1)x1=x; count++; } }
+    if(x1-x0<30||count<40) continue;
+    lines.push({x0,x1,y0,y1});
+  }
+  return lines.slice(0,30);
+}
+async function runTrOCR(){
+  setProgress(5,"Handwriting engine লোড হচ্ছে (প্রথমবার ~৬০MB)…");
+  const ocr=await loadTrOCR();
+  setProgress(45,"ছবি পরিষ্কার করে লাইন খোঁজা হচ্ছে…");
+  const pre=preprocess(canvas), lines=segmentLines(pre);
+  if(!lines.length) throw new Error("লেখার লাইন পাওয়া যায়নি — পরিষ্কার ছবি তুলুন");
+  const out=[];
+  for(let i=0;i<lines.length;i++){
+    setProgress(45+Math.round((i+1)/lines.length*50),`লাইন ${bn(i+1)}/${bn(lines.length)} পড়া হচ্ছে…`);
+    const L=lines[i],pad=10;
+    const x0=Math.max(0,L.x0-pad),y0=Math.max(0,L.y0-pad),x1=Math.min(pre.w,L.x1+pad),y1=Math.min(pre.h,L.y1+pad);
+    const c=document.createElement("canvas"); c.width=(x1-x0)+pad*2; c.height=(y1-y0)+pad*2;
+    const cx=c.getContext("2d"); cx.fillStyle="#fff"; cx.fillRect(0,0,c.width,c.height);
+    cx.drawImage(pre.canvas,x0,y0,x1-x0,y1-y0,pad,pad,x1-x0,y1-y0);
+    const res=await ocr(c.toDataURL("image/png"));
+    const t=(res?.[0]?.generated_text||"").trim();
+    if(t) out.push(t);
+  }
+  $("raw-text").value=out.join("\n");
+  setProgress(100,"সম্পন্ন!");
+  parsePrescriptionText(out.join("\n"));
+}
+async function runTesseract(){
+  if(!window.Tesseract) throw new Error("OCR লাইব্রেরি লোড হয়নি");
+  setProgress(10,"ছাপা লেখা পড়া হচ্ছে…");
+  const res=await window.Tesseract.recognize(preprocess(canvas).canvas,"eng",{
+    logger:m=>{ if(m.status==="recognizing text") setProgress(10+Math.round((m.progress||0)*85)); }
+  });
+  const text=(res?.data?.text||"").trim();
+  $("raw-text").value=text;
+  setProgress(100,"সম্পন্ন!");
+  parsePrescriptionText(text);
+}
+$("btn-scan").onclick=async()=>{
+  if(!state.hasImage){ toast("আগে প্রেসক্রিপশনের ছবি তুলুন বা আপলোড করুন"); return; }
+  const engine=$("engine").value;
+  try{
+    if(engine==="gemini") await runGemini();
+    else if(engine==="handwriting") await runTrOCR();
+    else await runTesseract();
+  }catch(err){ setProgress(0,"ত্রুটি"); toast(err.message); }
+};
+$("btn-reparse").onclick=()=>parsePrescriptionText($("raw-text").value);
+
+// ---------- Alarms & schedule ----------
+const SLOT_BN={morning:"সকাল",noon:"দুপুর",night:"রাত"};
+function alarmTimeFor(m,slot){
+  const [hh,mm]=state.mealTimes[slot].split(":").map(Number);
+  let mins=hh*60+mm-(m.meal==="before"?30:0);
+  if(mins<0) mins+=1440;
+  return {hour:Math.floor(mins/60), minute:mins%60};
+}
+function fmtTime(h,m){
+  const ap=h<12?"সকাল":h<17?"দুপুর":h<20?"বিকাল":"রাত";
+  const h12=h%12===0?12:h%12;
+  return `${ap} ${bn(h12)}:${bn(String(m).padStart(2,"0"))}`;
+}
+function buildAlarms(){
+  const alarms=[];
+  state.meds.forEach((m,mi)=>{
+    ["morning","noon","night"].forEach(slot=>{
+      if(m.dose[slot]>0){
+        const t=alarmTimeFor(m,slot);
+        alarms.push({
+          id:mi*10+["morning","noon","night"].indexOf(slot)+1,
+          hour:t.hour, minute:t.minute, slot,
+          title:"💊 ওষুধ খাওয়ার সময়",
+          body:`${medTitle(m)} — ${SLOT_BN[slot]}ে ${m.meal==="before"?"খাবার আগে":"খাবার পরে"} খান`,
+          days:m.days, startDate:m.startDate
+        });
+      }
+    });
+  });
+  return alarms;
+}
+$("btn-alarms").onclick=async()=>{
+  if(!state.meds.length){ toast("আগে ওষুধ যোগ করুন"); return; }
+  const alarms=buildAlarms();
+  if(window.AndroidAlarm){
+    window.AndroidAlarm.setAlarms(JSON.stringify(alarms));
+    $("alarm-status").textContent="✅ "+bn(alarms.length)+"টি অ্যালার্ম সেট হয়েছে (Android)। অ্যাপ বন্ধ থাকলেও বাজবে।";
+    toast("অ্যালার্ম সেট হয়েছে ✅");
+  } else {
+    if("Notification" in window && Notification.permission==="default") await Notification.requestPermission();
+    localStorage.setItem("rxr_web_alarms",JSON.stringify(alarms));
+    $("alarm-status").textContent="✅ "+bn(alarms.length)+"টি রিমাইন্ডার সেট হয়েছে। ওয়েবে পেজ খোলা থাকলে নোটিফিকেশন আসবে; নিশ্চিত অ্যালার্মের জন্য Android অ্যাপ ব্যবহার করুন।";
+    toast("রিমাইন্ডার সেট হয়েছে ✅");
+  }
+  renderToday();
+};
+$("btn-alarms-off").onclick=()=>{
+  if(window.AndroidAlarm) window.AndroidAlarm.cancelAll();
+  localStorage.removeItem("rxr_web_alarms");
+  $("alarm-status").textContent="সব অ্যালার্ম বন্ধ করা হয়েছে।";
+  toast("অ্যালার্ম বন্ধ");
+};
+// Web reminder loop (page open)
+setInterval(()=>{
+  const alarms=JSON.parse(localStorage.getItem("rxr_web_alarms")||"[]");
+  if(!alarms.length) return;
+  const now=new Date(), key=now.toISOString().slice(0,10)+" "+now.getHours()+":"+now.getMinutes();
+  alarms.forEach(a=>{
+    if(a.hour===now.getHours()&&a.minute===now.getMinutes()&&state.taken[key+":"+a.id]!=="fired"){
+      state.taken[key+":"+a.id]="fired"; save();
+      if("Notification" in window&&Notification.permission==="granted") new Notification(a.title,{body:a.body});
+      toast(a.title+" — "+a.body);
+      try{ const ac=new (window.AudioContext||window.webkitAudioContext)();
+        const o=ac.createOscillator(),g=ac.createGain(); o.connect(g); g.connect(ac.destination);
+        o.frequency.value=880; g.gain.value=0.15; o.start(); o.stop(ac.currentTime+0.6); }catch(_){}
+    }
+  });
+},20000);
+
+function renderToday(){
+  const box=$("today-list"); box.innerHTML="";
+  const today=new Date().toISOString().slice(0,10);
+  const items=[];
+  state.meds.forEach((m,mi)=>{
+    const start=new Date(m.startDate), end=new Date(start.getTime()+m.days*86400000);
+    if(new Date(today)>=end) return;
+    ["morning","noon","night"].forEach(slot=>{
+      if(m.dose[slot]>0){
+        const t=alarmTimeFor(m,slot);
+        items.push({mi,slot,...t,title:medTitle(m),meal:m.meal,dose:m.dose[slot]});
+      }
+    });
+  });
+  items.sort((a,b)=>(a.hour*60+a.minute)-(b.hour*60+b.minute));
+  if(!items.length){ box.innerHTML='<p class="text-slate-400 text-sm">আজ কোনো ওষুধ নেই।</p>'; return; }
+  items.forEach(it=>{
+    const key=today+":"+it.mi+":"+it.slot, done=state.taken[key]==="done";
+    const row=document.createElement("div");
+    row.className="flex items-center gap-3 border border-slate-800 rounded-xl p-3 "+(done?"opacity-50":"");
+    row.innerHTML=`
+      <div class="text-center shrink-0 w-20">
+        <div class="font-bold text-emerald-300">${fmtTime(it.hour,it.minute)}</div>
+        <div class="text-[10px] text-slate-400">${SLOT_BN[it.slot]} • খাবার ${it.meal==="before"?"আগে":"পরে"}</div>
+      </div>
+      <div class="flex-1 text-sm font-semibold">${it.title}</div>
+      <button class="chip ${done?"on":""}" data-taken="${key}">${done?"✓ খেয়েছি":"খেয়েছি"}</button>`;
+    box.appendChild(row);
+  });
+  box.querySelectorAll("[data-taken]").forEach(el=>el.onclick=()=>{
+    const k=el.dataset.taken;
+    state.taken[k]=state.taken[k]==="done"?"":"done"; save(); renderToday();
+  });
+}
+["morning","noon","night"].forEach(slot=>{
+  const el=$("meal-"+slot); el.value=state.mealTimes[slot];
+  el.onchange=()=>{ state.mealTimes[slot]=el.value; save(); renderToday(); };
+});
+
+// Init
+renderMeds(); renderToday();
+if(window.lucide) lucide.createIcons();
+
+</script>
+</body>
+</html>
